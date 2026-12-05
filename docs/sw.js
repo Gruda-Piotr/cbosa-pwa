@@ -1,10 +1,10 @@
 // Service worker: powłoka aplikacji z pamięci podręcznej, dane – najpierw sieć.
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL = `cbosa-shell-${VERSION}`;
 const DATA = "cbosa-data";
 const DOCS = "cbosa-docs";
 const SHELL_FILES = [
-  "./", "index.html", "styles.css", "app.js", "manifest.webmanifest",
+  "./", "index.html", "styles.css", "app.js", "parse.js", "config.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",
 ];
 

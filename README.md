@@ -59,3 +59,22 @@ Opcje skryptu: `--latest-pages`, `--group-pages`, `--group-days`, `--details`, `
 
 Aplikacja jest nieoficjalna – wiążąca jest treść orzeczenia w CBOSA. Skrypt odpytuje CBOSA z opóźnieniem
 między żądaniami (domyślnie 0,6 s), dwa razy dziennie.
+
+## Wyszukiwarka całego CBOSA (pośrednik Cloudflare Worker)
+
+Zakładka **Szukaj → Całe CBOSA** przeszukuje całą bazę (ponad milion orzeczeń) ze wszystkimi filtrami CBOSA.
+CBOSA nie odpowiada na zapytania z przeglądarki, więc potrzebny jest mały pośrednik – [worker/](worker/)
+(darmowy plan Cloudflare wystarcza: 100 000 zapytań dziennie). Przepuszcza tylko wyszukiwanie i strony
+orzeczeń CBOSA, tylko dla domeny z `ALLOWED_ORIGINS` w [worker/wrangler.toml](worker/wrangler.toml).
+
+1. Załóż darmowe konto na https://dash.cloudflare.com/sign-up
+2. W folderze projektu:
+   ```
+   cd worker
+   npx wrangler login
+   npx wrangler deploy
+   ```
+3. Skopiuj adres z wyniku (np. `https://cbosa-proxy.<nazwa>.workers.dev`) do `docs/config.js` (`apiBase`)
+   albo wklej go w aplikacji: **Szukaj → Całe CBOSA → Adres pośrednika**.
+
+Test lokalny: `npx wrangler dev --port 8787` i w aplikacji adres `http://127.0.0.1:8787`.

@@ -1,4 +1,6 @@
-// CBOSA PWA – statyczne dane z data/*.json (aktualizowane przez GitHub Actions).
+// CBOSA PWA – statyczne dane z data/*.json (aktualizowane przez GitHub Actions)
+// oraz wyszukiwanie w całym CBOSA przez pośrednika (Cloudflare Worker).
+import { parseList, parseDoc } from "./parse.js";
 
 const CBOSA = "https://orzeczenia.nsa.gov.pl";
 const PAGE = 30;
@@ -14,6 +16,8 @@ const state = {
   latest: { kind: "all", shown: PAGE },
   theses: { shown: PAGE },
   f: loadFilter(),
+  qf: { q: "", kind: "all", thesis: false, final: false, period: "all", group: "all", shown: PAGE },
+  remote: new Map(),
   showEmpty: false,
 };
 
@@ -185,6 +189,7 @@ function card(r) {
       <div class="sig">${esc(r.sig)}</div>
       ${r.outcome ? `<div class="outcome">${esc(r.outcome)}</div>` : ""}
       ${r.th ? `<div class="thesis-preview">${esc(r.th)}</div>` : ""}
+      ${r.excerpt ? `<div class="outcome">„${esc(r.excerpt)}”</div>` : ""}
       <div class="tags">
         ${r.symbols.map((s) => `<span class="chip"><b>${s}</b> ${esc(state.symbolNames.get(s) || "")}</span>`).join("")}
         ${r.organ ? `<span class="chip">${esc(r.organ)}</span>` : ""}
@@ -318,34 +323,224 @@ function viewGroup(code, sub) {
   bindFilter(() => viewGroup(code, sub));
 }
 
+// ---------- Szukaj: tryb szybki (archiwum aplikacji) ----------
+const PERIODS = [["all", "Każdy okres"], ["7", "7 dni"], ["30", "30 dni"], ["90", "3 miesiące"], ["365", "Rok"]];
+
+function searchTabs(active) {
+  return `<div class="modes" role="tablist">
+    <a role="tab" href="#/szukaj" aria-selected="${active === "app"}">Szybkie <small>archiwum aplikacji · ${state.rulings.length}</small></a>
+    <a role="tab" href="#/szukaj/cbosa" aria-selected="${active === "cbosa"}">Całe CBOSA <small>ponad 1 mln orzeczeń</small></a>
+  </div>`;
+}
+
 function viewSearch(params) {
-  const q0 = params.get("q") || "";
+  const Q = state.qf;
+  if (params.has("q")) Q.q = params.get("q");
   view.innerHTML = `
     <h1 class="title">Szukaj</h1>
-    <p class="lead">Przeszukuje ${state.rulings.length} orzeczeń w archiwum aplikacji: sygnatury, sądy, organy, wyniki, hasła tematyczne i symbole.</p>
+    ${searchTabs("app")}
     <div class="toolbar">
-      <label class="searchbox">${icon.search}<input id="q" type="search" placeholder="np. II GSK 923/23, gry losowe, SKO Kraków" value="${esc(q0)}" aria-label="Szukaj" autofocus></label>
+      <label class="searchbox">${icon.search}<input id="q" type="search" placeholder="np. II GSK 923/23, gry losowe, SKO Kraków, cash-out" value="${esc(Q.q)}" aria-label="Szukaj" autofocus></label>
     </div>
-    <div id="results"></div>
-    <div class="notice">Pełne archiwum (ponad milion orzeczeń) przeszukasz w <a href="${CBOSA}/cbo/query" target="_blank" rel="noopener">wyszukiwarce CBOSA ↗</a>.</div>`;
+    <div id="results"></div>`;
 
   const input = view.querySelector("#q");
-  let shown = PAGE;
   const run = () => {
-    const words = fold(input.value).split(/\s+/).filter(Boolean);
-    const out = view.querySelector("#results");
-    history.replaceState(null, "", `#/szukaj${input.value ? `?q=${encodeURIComponent(input.value)}` : ""}`);
-    if (!words.length) { out.innerHTML = ""; return; }
-    const all = state.rulings.filter((r) => words.every((w) => r._text.includes(w)));
+    Q.q = input.value;
+    history.replaceState(null, "", `#/szukaj${Q.q ? `?q=${encodeURIComponent(Q.q)}` : ""}`);
+    const words = fold(Q.q).split(/\s+/).filter(Boolean);
+    const since = Q.period === "all" ? "" : new Date(Date.now() - Number(Q.period) * 864e5).toISOString().slice(0, 10);
+    let all = state.rulings.filter((r) =>
+      words.every((w) => r._text.includes(w))
+      && (Q.kind === "all" || r.kind === Q.kind)
+      && (!Q.thesis || r.th)
+      && (!Q.final || r.final)
+      && (!since || r.date >= since)
+      && (Q.group === "all" || r.symbols.some((s) => s.startsWith(Q.group))));
+    all = all.sort((a, b) => b.date.localeCompare(a.date));
     const items = applyFilter(all);
-    out.innerHTML = `${filterBar(all)}<div class="toolbar"><span class="count" style="margin-left:0">${items.length} ${plural(items.length, "wynik", "wyniki", "wyników")}</span></div>${listWithMore(items, shown, "more")}`;
-    out.querySelector("#more")?.addEventListener("click", () => { shown += PAGE; run(); });
-    bindFilter(() => { shown = PAGE; run(); });
+    const out = view.querySelector("#results");
+    out.innerHTML = `
+      ${filterBar(all)}
+      <div class="quick">
+        ${seg("qkind", [["all", "Każdy rodzaj"], ["Wyrok", "Wyroki"], ["Postanowienie", "Postanowienia"], ["Uchwała", "Uchwały"]], Q.kind)}
+        <button class="pill" data-q="thesis" aria-pressed="${Q.thesis}">Z tezą</button>
+        <button class="pill" data-q="final" aria-pressed="${Q.final}">Prawomocne</button>
+        <select class="select" data-q="period" aria-label="Okres">${PERIODS.map(([v, l]) => `<option value="${v}" ${v === Q.period ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <select class="select" data-q="group" aria-label="Katalog"><option value="all">Wszystkie katalogi</option>
+          ${state.catalog.map((g) => `<option value="${g.code}" ${g.code === Q.group ? "selected" : ""}>${g.code} ${esc(g.name.slice(0, 60))}</option>`).join("")}</select>
+        ${quickActive() ? '<button class="pill pill-clear" id="qclear">Wyczyść filtry</button>' : ""}
+      </div>
+      <div class="toolbar"><span class="count" style="margin-left:0">${items.length} ${plural(items.length, "wynik", "wyniki", "wyników")}</span></div>
+      ${listWithMore(items, Q.shown, "more")}
+      <div class="notice">Nie ma tu tego, czego szukasz? Przeszukaj <a href="#/szukaj/cbosa${Q.q ? `?q=${encodeURIComponent(Q.q)}` : ""}">całe CBOSA</a> – ponad milion orzeczeń, wszystkie filtry.</div>`;
+    out.querySelector("#more")?.addEventListener("click", () => { Q.shown += PAGE; run(); });
+    out.querySelectorAll('[data-seg="qkind"] button').forEach((b) => b.addEventListener("click", () => { Q.kind = b.dataset.v; Q.shown = PAGE; run(); }));
+    out.querySelectorAll("button[data-q]").forEach((b) => b.addEventListener("click", () => { Q[b.dataset.q] = !Q[b.dataset.q]; Q.shown = PAGE; run(); }));
+    out.querySelectorAll("select[data-q]").forEach((s) => s.addEventListener("change", () => { Q[s.dataset.q] = s.value; Q.shown = PAGE; run(); }));
+    out.querySelector("#qclear")?.addEventListener("click", () => { Object.assign(Q, { kind: "all", thesis: false, final: false, period: "all", group: "all", shown: PAGE }); run(); });
+    bindFilter(() => { Q.shown = PAGE; run(); });
   };
   let t;
-  input.addEventListener("input", () => { clearTimeout(t); shown = PAGE; t = setTimeout(run, 150); });
+  input.addEventListener("input", () => { clearTimeout(t); Q.shown = PAGE; t = setTimeout(run, 150); });
   run();
   input.focus();
+}
+
+function quickActive() {
+  const Q = state.qf;
+  return Q.kind !== "all" || Q.thesis || Q.final || Q.period !== "all" || Q.group !== "all";
+}
+
+// ---------- Szukaj: całe CBOSA (przez pośrednika) ----------
+const COURTS = ["Naczelny Sąd Administracyjny", ...["Białymstoku", "Bydgoszczy", "Gdańsku", "Gliwicach", "Gorzowie Wlkp.", "Kielcach",
+  "Krakowie", "Lublinie", "Łodzi", "Olsztynie", "Opolu", "Poznaniu", "Rzeszowie", "Szczecinie", "Warszawie"].map((c) => `Wojewódzki Sąd Administracyjny w ${c}`),
+"Wojewódzki Sąd Administracyjny we Wrocławiu", "NSA w Warszawie (przed reformą)",
+...["Białymstoku", "Bydgoszczy", "Gdańsku", "Katowicach", "Krakowie", "Lublinie", "Łodzi", "Poznaniu", "Rzeszowie", "Szczecinie"].map((c) => `NSA oz. w ${c}`),
+"NSA oz. we Wrocławiu"];
+const TRI = [["final", "Prawomocne"], ["ending", "Kończące sprawę"], ["thesis", "Z tezą"], ["reasons", "Z uzasadnieniem"], ["dissent", "Ze zdaniem odrębnym"]];
+const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const PRESETS = [
+  ["Uchwały NSA", { court: "Naczelny Sąd Administracyjny", kind: "Uchwała" }],
+  ["NSA – ostatni miesiąc", { court: "Naczelny Sąd Administracyjny", from: daysAgo(30) }],
+  ["Z tezą – ostatni rok", { thesis: "t", from: daysAgo(365) }],
+  ["Prawomocne wyroki – rok", { kind: "Wyrok", final: "t", from: daysAgo(365) }],
+  ["Ze zdaniem odrębnym", { dissent: "t" }],
+  ["Glosowane", { glos: "1" }],
+];
+
+function apiBase() {
+  return (localStorage.getItem("cbosa.api") || window.CBOSA_CONFIG?.apiBase || "").replace(/\/+$/, "");
+}
+
+let dicts = null;
+async function loadDicts() {
+  if (!dicts) dicts = await getJSON("data/dicts.json").catch(() => ({ organy: [], hasla: [] }));
+  return dicts;
+}
+
+function cbosaForm(p) {
+  const v = (k) => esc(p.get(k) || "");
+  const opt = (k, val, label, def) => `<option value="${esc(val)}" ${(p.get(k) || def) === val ? "selected" : ""}>${esc(label)}</option>`;
+  const more = ["judge", "organ", "kw", "act", "prov", "pub", "glos", "ending", "reasons", "dissent", "odm"].some((k) => p.get(k));
+  return `
+  <form id="cf" class="cform" autocomplete="off">
+    <div class="presets">${PRESETS.map(([l], i) => `<button type="button" class="pill" data-preset="${i}">${l}</button>`).join("")}</div>
+    <div class="frow">
+      <label class="searchbox grow">${icon.search}<input name="q" type="search" value="${v("q")}" placeholder="Szukane słowa, np. członek zarządu odpowiedzialność" aria-label="Szukane słowa"></label>
+      <select name="scope" class="select" aria-label="Gdzie szukać">${["gdziekolwiek", "w sentencji", "w tezach", "w uzasadnieniu"].map((s) => opt("scope", s, s === "gdziekolwiek" ? "w całej treści" : s, "gdziekolwiek")).join("")}</select>
+    </div>
+    <div class="fgrid">
+      <label>Sygnatura<input name="sig" value="${v("sig")}" placeholder="np. II FSK 960/25 lub II FSK"></label>
+      <label>Sąd<select name="court"><option value="">dowolny</option>${COURTS.map((c) => opt("court", c, c.replace("Wojewódzki Sąd Administracyjny", "WSA"), "")).join("")}</select></label>
+      <label>Rodzaj<select name="kind">${["dowolny", "Wyrok", "Postanowienie", "Uchwała"].map((k) => opt("kind", k, k, "dowolny")).join("")}</select></label>
+      <label>Symbol sprawy<input name="sym" list="dl-sym" value="${v("sym")}" placeholder="np. 6042 albo 611*"></label>
+      <label>Data od<input name="from" type="date" value="${v("from")}"></label>
+      <label>Data do<input name="to" type="date" value="${v("to")}"></label>
+    </div>
+    <div class="dates">${[["30 dni", 30], ["6 mies.", 182], ["Rok", 365], ["5 lat", 1826]].map(([l, d]) => `<button type="button" class="pill" data-days="${d}">${l}</button>`).join("")}<button type="button" class="pill" data-days="0">Bez daty</button></div>
+    <div class="tri">${TRI.map(([k, l]) => `<label>${l}<select name="${k}">${opt(k, "", "dowolnie", "")}${opt(k, "t", "tak", "")}${opt(k, "n", "nie", "")}</select></label>`).join("")}</div>
+    <details ${more ? "open" : ""}><summary>Więcej filtrów: sędzia, organ, hasła, przepisy, publikacje</summary>
+      <div class="fgrid">
+        <label>Sędzia<input name="judge" value="${v("judge")}" placeholder="imię i nazwisko"></label>
+        <label>Funkcja sędziego<select name="role">${["dowolna", "przewodniczący", "sprawozdawca", "autor uzasadnienia"].map((k) => opt("role", k, k, "dowolna")).join("")}</select></label>
+        <label>Rodzaj skarżonego organu<input name="organ" list="dl-organ" value="${v("organ")}" placeholder="np. Samorządowe Kolegium Odwoławcze"></label>
+        <label>Hasła tematyczne<input name="kw" list="dl-kw" value="${v("kw")}" placeholder="np. Podatek od nieruchomości"></label>
+        <label class="span2">Akt prawny<input name="act" value="${v("act")}" placeholder="np. Ustawa z dnia 29 sierpnia 1997 r. - Ordynacja podatkowa"></label>
+        <label>Przepis<input name="prov" value="${v("prov")}" placeholder="np. art. 116"></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" name="odm" value="1" ${p.get("odm") ? "checked" : ""}> Szukaj z odmianą słów</label>
+        <label><input type="checkbox" name="pub" value="1" ${p.get("pub") ? "checked" : ""}> Opublikowane w urzędowym zbiorze</label>
+        <label><input type="checkbox" name="glos" value="1" ${p.get("glos") ? "checked" : ""}> Glosowane</label>
+      </div>
+    </details>
+    <div class="factions">
+      <button class="btn btn-primary" type="submit">${icon.search}Szukaj w CBOSA</button>
+      <button class="btn" type="button" id="creset">Wyczyść</button>
+    </div>
+    <datalist id="dl-sym">${state.catalog.flatMap((g) => [`<option value="${g.code}*">${esc(g.name)}</option>`, ...g.subs.map((s) => `<option value="${s.code}">${esc(s.name)}</option>`)]).join("")}</datalist>
+    <datalist id="dl-organ"></datalist><datalist id="dl-kw"></datalist>
+  </form>`;
+}
+
+function setupNotice() {
+  return `<div class="notice">
+    <b>Wyszukiwarka całego CBOSA nie jest jeszcze połączona.</b> Potrzebny jest darmowy pośrednik (Cloudflare Worker) – instrukcja w README projektu.
+    Do tego czasu możesz użyć <a href="${CBOSA}/cbo/query" target="_blank" rel="noopener">formularza CBOSA ↗</a>.
+    <form id="apiform" class="frow" style="margin-top:10px">
+      <input name="api" class="grow" placeholder="Adres pośrednika, np. https://cbosa-proxy.twoja-nazwa.workers.dev" value="${esc(localStorage.getItem("cbosa.api") || "")}">
+      <button class="btn" type="submit">Zapisz</button>
+    </form></div>`;
+}
+
+async function viewCbosa(params) {
+  const api = apiBase();
+  const hasQuery = [...params.keys()].some((k) => k !== "page");
+  view.innerHTML = `
+    <h1 class="title">Szukaj</h1>
+    ${searchTabs("cbosa")}
+    <p class="lead">Wyszukiwanie w pełnej Centralnej Bazie Orzeczeń Sądów Administracyjnych – wszystkie lata, wszystkie filtry CBOSA.</p>
+    ${api ? "" : setupNotice()}
+    ${cbosaForm(params)}
+    <div id="cres"></div>`;
+
+  const form = view.querySelector("#cf");
+  const go = (p) => { location.hash = `#/szukaj/cbosa?${p.toString()}`; };
+  const formParams = () => {
+    const p = new URLSearchParams();
+    for (const [k, val] of new FormData(form)) {
+      if (!val || (k === "scope" && val === "gdziekolwiek") || (k === "kind" && val === "dowolny") || (k === "role" && val === "dowolna")) continue;
+      p.set(k, val);
+    }
+    return p;
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); go(formParams()); });
+  view.querySelector("#creset").addEventListener("click", () => { location.hash = "#/szukaj/cbosa"; });
+  view.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => go(new URLSearchParams(PRESETS[b.dataset.preset][1]))));
+  view.querySelectorAll("[data-days]").forEach((b) => b.addEventListener("click", () => {
+    const d = Number(b.dataset.days);
+    form.from.value = d ? daysAgo(d) : "";
+    form.to.value = d ? daysAgo(0) : "";
+  }));
+  view.querySelector("#apiform")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = e.target.api.value.trim();
+    if (val && !/^https:\/\//.test(val)) return toast("Adres musi zaczynać się od https://");
+    if (val) localStorage.setItem("cbosa.api", val); else localStorage.removeItem("cbosa.api");
+    toast(val ? "Zapisano adres pośrednika" : "Usunięto adres");
+    route();
+  });
+  loadDicts().then((d) => {
+    view.querySelector("#dl-organ")?.replaceChildren(...d.organy.map((o) => new Option(o)));
+    view.querySelector("#dl-kw")?.replaceChildren(...d.hasla.map((o) => new Option(o)));
+  });
+
+  if (!hasQuery || !api) return;
+  const myHash = location.hash;
+  const out = view.querySelector("#cres");
+  out.innerHTML = '<div class="loading">Szukam w CBOSA…</div>';
+  const page = Number(params.get("page") || 1);
+  try {
+    const res = await fetch(`${api}/search?${params.toString()}`);
+    if (!res.ok) throw new Error(await res.text());
+    const data = parseList(await res.text());
+    if (location.hash !== myHash) return;
+    for (const r of data.items) { r._ch = chamberOf(r); state.remote.set(r.id, r); }
+    const pageLink = (n) => { const p = new URLSearchParams(params); p.set("page", n); return `#/szukaj/cbosa?${p.toString()}`; };
+    out.innerHTML = data.items.length ? `
+      <div class="toolbar"><span class="count" style="margin-left:0">Znaleziono ${data.total.toLocaleString("pl-PL")} ${plural(data.total, "orzeczenie", "orzeczenia", "orzeczeń")} · strona ${data.page} z ${data.pages.toLocaleString("pl-PL")}</span></div>
+      <div class="list">${data.items.map(card).join("")}</div>
+      <div class="pager">
+        ${page > 1 ? `<a class="btn" href="${pageLink(page - 1)}">← Poprzednia</a>` : "<span></span>"}
+        <span>${data.page} / ${data.pages.toLocaleString("pl-PL")}</span>
+        ${page < data.pages && page < 1000 ? `<a class="btn" href="${pageLink(page + 1)}">Następna →</a>` : "<span></span>"}
+      </div>`
+      : `<div class="empty">${data.error ? `CBOSA zwróciła: ${esc(data.error)}` : "Nie znaleziono orzeczeń spełniających warunki. Spróbuj poluzować filtry."}</div>`;
+    if (page > 1) out.scrollIntoView({ behavior: "smooth" });
+  } catch (err) {
+    out.innerHTML = `<div class="empty">Nie udało się połączyć z CBOSA przez pośrednika (${esc(String(err.message).slice(0, 120))}).</div>`;
+  }
 }
 
 function viewSaved() {
@@ -362,16 +557,31 @@ function paras(text) {
 }
 
 async function viewDoc(id) {
-  const r = state.byId.get(id) || saved.all().find((x) => x.id === id);
-  if (!r) return viewNotFound();
+  let r = state.byId.get(id) || saved.all().find((x) => x.id === id) || state.remote.get(id);
   let d = null;
-  if (r.d) {
+  if (r?.d && !r.remote) {
     view.innerHTML = '<div class="loading">Wczytywanie treści…</div>';
     try { d = await getJSON(`data/doc/${id}.json`); } catch { d = null; }
     if (location.hash !== `#/orzeczenie/${id}`) return;
   }
+  if (!d && apiBase() && /^[0-9A-Fa-f]{6,20}$/.test(id)) {
+    view.innerHTML = '<div class="loading">Pobieranie orzeczenia z CBOSA…</div>';
+    try {
+      const res = await fetch(`${apiBase()}/doc/${id}`);
+      if (res.ok) {
+        const parsed = parseDoc(await res.text(), id);
+        d = parsed.detail;
+        r = { ...parsed.ruling, ...(r || {}), d: 1, remote: 1 };
+        if (!r.sig) r = { ...r, ...parsed.ruling };
+        r._ch = chamberOf(r);
+        state.remote.set(id, r);
+      }
+    } catch { /* offline albo błąd pośrednika – pokaż to, co mamy */ }
+    if (location.hash !== `#/orzeczenie/${id}`) return;
+  }
+  if (!r) return viewNotFound();
   const isSaved = saved.has(id);
-  const symbols = d?.symbolText?.length ? d.symbolText.map((t) => t.slice(0, 4)) : r.symbols;
+  const symbols = d?.symbolText?.length ? d.symbolText.map((t) => (t.match(/^(6\d{2,3})/) || [])[1]).filter(Boolean) : r.symbols;
   const facts = [
     ["Sąd", d ? r.court.replace(/^WSA/, "Wojewódzki Sąd Administracyjny").replace(/^NSA$/, "Naczelny Sąd Administracyjny") : r.court],
     ["Data orzeczenia", `${fmtDate(r.date)}${d ? (d.final ? " · prawomocne" : " · nieprawomocne") : ""}`],
@@ -419,7 +629,7 @@ async function viewDoc(id) {
     const b = e.currentTarget;
     b.setAttribute("aria-pressed", on);
     b.querySelector("span").textContent = on ? "Zapisane" : "Zapisz";
-    if (on && r.d) caches?.open("cbosa-docs").then((c) => c.add(`data/doc/${id}.json`)).catch(() => {});
+    if (on && r.d && !r.remote) caches?.open("cbosa-docs").then((c) => c.add(`data/doc/${id}.json`)).catch(() => {});
     toast(on ? "Zapisano na tym urządzeniu" : "Usunięto z zapisanych");
   });
   view.querySelector("#copy").addEventListener("click", async () => {
@@ -446,7 +656,7 @@ function route() {
     case "tezy": viewTheses(); break;
     case "katalogi": viewCatalogs(params); break;
     case "katalog": viewGroup(parts[1], parts[2]); break;
-    case "szukaj": viewSearch(params); break;
+    case "szukaj": parts[1] === "cbosa" ? viewCbosa(params) : viewSearch(params); break;
     case "zapisane": viewSaved(); break;
     case "orzeczenie": viewDoc(parts[1]); break;
     default: viewNotFound();

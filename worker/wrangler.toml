@@ -1,0 +1,7 @@
+name = "cbosa-proxy"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Domeny, z których aplikacja może korzystać z pośrednika (localhost jest zawsze dozwolony).
+ALLOWED_ORIGINS = "https://gruda-piotr.github.io"

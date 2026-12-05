@@ -86,6 +86,10 @@ class Cbosa:
                 groups[-1]["subs"].append({"code": code, "name": name})
         return [g for g in groups if g["name"]]
 
+    def dictionary(self, name: str) -> list[str]:
+        r = self._get(BASE + "/cbo/servlet/slownik", params={"sl": name, "naz": "*", "sad": "dowolny"})
+        return sorted({m.strip() for m in re.findall(r"a\(\"([^\"]+)\"\)", r.text) if m.strip() and not m.startswith("...")}, key=str.lower)
+
     def search(self, pages: int, **fields: str) -> list[dict]:
         """Wysyła formularz wyszukiwania i czyta `pages` pierwszych stron wyników."""
         self._get(BASE + "/cbo/query")  # sesja
@@ -229,6 +233,8 @@ def main() -> int:
     catalog = api.symbols()
     names = {s["code"]: s["name"] for g in catalog for s in g["subs"]}
     log(f"  {len(catalog)} grup, {len(names)} symboli")
+
+    write_json(DATA / "dicts.json", {"organy": api.dictionary("rodzaj_organu"), "hasla": api.dictionary("hasla")})
 
     index: dict[str, dict] = {r["id"]: r for r in load_json(DATA / "rulings.json", [])}
 
