@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .env
 pelne_orzeczenie.txt
+.wrangler/
+node_modules/
+web/
