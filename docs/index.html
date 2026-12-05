@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CBOSA – orzeczenia sądów administracyjnych</title>
+  <meta name="description" content="Najnowsze orzeczenia NSA i WSA z Centralnej Bazy Orzeczeń Sądów Administracyjnych, w katalogach tematycznych.">
+  <meta name="theme-color" content="#14213d">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">
+      <img src="icons/icon.svg" alt="" width="32" height="32">
+      <span><strong>CBOSA</strong><small>Orzeczenia NSA i WSA</small></span>
+    </a>
+    <nav class="tabs" aria-label="Sekcje">
+      <a href="#/" data-tab="latest">Najnowsze</a>
+      <a href="#/katalogi" data-tab="catalog">Katalogi</a>
+      <a href="#/szukaj" data-tab="search">Szukaj</a>
+      <a href="#/zapisane" data-tab="saved">Zapisane</a>
+    </nav>
+    <button id="install" class="btn btn-ghost" hidden>Zainstaluj</button>
+  </header>
+
+  <div id="offline" class="offline" hidden>Tryb offline – pokazuję zapisane dane.</div>
+
+  <main id="view" tabindex="-1" aria-live="polite">
+    <div class="loading">Wczytywanie…</div>
+  </main>
+
+  <nav class="bottombar" aria-label="Sekcje">
+    <a href="#/" data-tab="latest"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8.5"/></svg>Najnowsze</a>
+    <a href="#/katalogi" data-tab="catalog"><svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Katalogi</a>
+    <a href="#/szukaj" data-tab="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Szukaj</a>
+    <a href="#/zapisane" data-tab="saved"><svg viewBox="0 0 24 24"><path d="M6.5 4h11v16l-5.5-4-5.5 4z"/></svg>Zapisane</a>
+  </nav>
+
+  <footer class="foot">
+    Dane: <a href="https://orzeczenia.nsa.gov.pl/cbo/query" target="_blank" rel="noopener">Centralna Baza Orzeczeń Sądów Administracyjnych</a>.
+    Aplikacja nieoficjalna – wiążąca jest treść w CBOSA. <span id="updated"></span>
+  </footer>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

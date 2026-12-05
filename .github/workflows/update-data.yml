@@ -1,0 +1,48 @@
+name: Aktualizacja danych CBOSA
+
+on:
+  schedule:
+    - cron: "30 5 * * *"   # codziennie 06:30 / 07:30 czasu polskiego
+    - cron: "30 15 * * 1-5" # dodatkowo po południu w dni robocze
+  workflow_dispatch:
+    inputs:
+      details:
+        description: "Maks. liczba nowych orzeczeń z pełną treścią"
+        default: "200"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scraper/requirements.txt
+
+      - run: pip install -r scraper/requirements.txt
+
+      - name: Pobierz dane z CBOSA
+        run: python scraper/update_data.py --details "${{ github.event.inputs.details || '200' }}"
+
+      - name: Zapisz zmiany
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --cached --quiet; then
+            echo "Brak zmian w danych."
+          else
+            git commit -m "Dane CBOSA: $(date -u +'%Y-%m-%d %H:%M') UTC"
+            git push
+          fi
