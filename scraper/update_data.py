@@ -37,6 +37,9 @@ SYMBOL_RE = re.compile(r"\b(6\d{3})\b")
 DOC_ID_RE = re.compile(r"/doc/([0-9A-F]+)")
 
 MAX_PER_GROUP = 120  # ile orzeczeń trzymać w archiwum na grupę
+MAX_THESES = 150  # ile orzeczeń z tezą trzymać
+PARSER_VERSION = 2  # zmiana wymusza ponowne pobranie szczegółów
+THESIS_PREVIEW = 320
 
 
 def log(msg: str) -> None:
@@ -188,7 +191,7 @@ def parse_document(html: str) -> dict:
         "organ": fields.get("Skarżony organ", ""),
         "outcome": fields.get("Treść wyniku", ""),
         "provisions": fields.get("Powołane przepisy", ""),
-        "thesis": texts.get("Teza", ""),
+        "thesis": texts.get("Tezy") or texts.get("Teza", ""),
         "sentence": texts.get("Sentencja", ""),
         "reasons": texts.get("Uzasadnienie", ""),
         "dissent": texts.get("Zdanie odrębne", ""),
@@ -210,6 +213,7 @@ def write_json(path: Path, obj) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--latest-pages", type=int, default=6, help="strony najnowszych (10/str.)")
+    ap.add_argument("--thesis-pages", type=int, default=4, help="strony orzeczeń z tezą (10/str.)")
     ap.add_argument("--group-pages", type=int, default=2, help="strony na grupę tematyczną")
     ap.add_argument("--group-days", type=int, default=365, help="okno dat dla katalogów")
     ap.add_argument("--details", type=int, default=200, help="maks. nowych szczegółów na przebieg")
@@ -242,6 +246,18 @@ def main() -> int:
     latest_ids = [r["id"] for r in sorted(latest, key=lambda r: r["date"], reverse=True)]
     log(f"  {len(latest)} pozycji")
 
+    log("Orzeczenia z tezą…")
+    theses = api.search(
+        args.thesis_pages,
+        takTezy="on",
+        odDaty=(today - timedelta(days=args.group_days)).isoformat(),
+        doDaty=today.isoformat(),
+    )
+    merge(theses)
+    for it in theses:
+        index[it["id"]]["t"] = 1
+    log(f"  {len(theses)} pozycji")
+
     wanted = {g.strip() for g in args.groups.split(",") if g.strip()}
     for g in catalog:
         if wanted and g["code"] not in wanted:
@@ -257,6 +273,8 @@ def main() -> int:
 
     # przycięcie archiwum: najnowsze MAX_PER_GROUP na grupę + lista najnowszych
     keep: set[str] = set(latest_ids)
+    with_thesis = sorted((r for r in index.values() if r.get("t")), key=lambda r: r["date"], reverse=True)
+    keep.update(r["id"] for r in with_thesis[:MAX_THESES])
     by_group: dict[str, list[dict]] = {}
     for r in index.values():
         for grp in {s[:3] for s in r["symbols"]}:
@@ -267,12 +285,15 @@ def main() -> int:
     index = {k: v for k, v in index.items() if k in keep}
 
     # szczegóły: najpierw najnowsze, potem reszta od najświeższych
-    order = latest_ids + [r["id"] for r in sorted(index.values(), key=lambda r: r["date"], reverse=True)]
+    order = latest_ids + [r["id"] for r in with_thesis] + [r["id"] for r in sorted(index.values(), key=lambda r: r["date"], reverse=True)]
     fetched = 0
     for doc_id in dict.fromkeys(order):
         if fetched >= args.details:
             break
-        if (DOC_DIR / f"{doc_id}.json").exists():
+        if doc_id not in index:
+            continue
+        cached = load_json(DOC_DIR / f"{doc_id}.json", None)
+        if cached and cached.get("v") == PARSER_VERSION:
             index[doc_id]["d"] = 1
             continue
         try:
@@ -280,9 +301,14 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001 – jeden błędny dokument nie przerywa całości
             log(f"  ! {doc_id}: {exc}")
             continue
+        detail["v"] = PARSER_VERSION
         write_json(DOC_DIR / f"{doc_id}.json", detail)
         r = index[doc_id]
         r["d"] = 1
+        if detail["thesis"]:
+            r["t"] = 1
+            th = re.sub(r"\s+", " ", detail["thesis"]).strip(' "„”')
+            r["th"] = th if len(th) <= THESIS_PREVIEW else th[:THESIS_PREVIEW].rsplit(" ", 1)[0] + "…"
         if detail["keywords"]:
             r["kw"] = detail["keywords"]
         if detail["organ"]:
@@ -316,6 +342,7 @@ def main() -> int:
         "withDetails": sum(1 for r in rulings if r.get("d")),
         "latest": latest_ids,
         "groupDays": args.group_days,
+        "theses": sum(1 for r in rulings if r.get("t")),
     })
     log(f"Zapisano {len(rulings)} orzeczeń.")
     return 0

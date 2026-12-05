@@ -12,6 +12,7 @@ const state = {
   symbolNames: new Map(),
   groupNames: new Map(),
   latest: { court: "all", kind: "all", shown: PAGE },
+  theses: { court: "all", shown: PAGE },
   showEmpty: false,
 };
 
@@ -90,7 +91,7 @@ async function loadData() {
     for (const s of g.subs) state.symbolNames.set(s.code, s.name);
   }
   for (const r of rulings) {
-    r._text = fold([r.sig, r.court, r.kind, r.organ, r.outcome, ...(r.kw || []),
+    r._text = fold([r.sig, r.court, r.kind, r.organ, r.outcome, r.th, ...(r.kw || []),
       ...r.symbols.map((s) => `${s} ${state.symbolNames.get(s) || ""}`)].join(" "));
   }
   const upd = new Date(meta.updated);
@@ -114,6 +115,7 @@ function card(r) {
       </div>
       <div class="sig">${esc(r.sig)}</div>
       ${r.outcome ? `<div class="outcome">${esc(r.outcome)}</div>` : ""}
+      ${r.th ? `<div class="thesis-preview">${esc(r.th)}</div>` : ""}
       <div class="tags">
         ${r.symbols.map((s) => `<span class="chip"><b>${s}</b> ${esc(state.symbolNames.get(s) || "")}</span>`).join("")}
         ${r.organ ? `<span class="chip">${esc(r.organ)}</span>` : ""}
@@ -161,6 +163,23 @@ function viewLatest() {
       viewLatest();
     }));
   view.querySelector("#more")?.addEventListener("click", () => { L.shown += PAGE; viewLatest(); });
+}
+
+function viewTheses() {
+  const L = state.theses;
+  let items = state.rulings.filter((r) => r.th);
+  if (L.court !== "all") items = items.filter((r) => (L.court === "NSA") === isNSA(r));
+  view.innerHTML = `
+    <h1 class="title">Tezy</h1>
+    <p class="lead">Najnowsze orzeczenia z tezą – sentencja prawna sformułowana przez sąd. Tezę ma tylko część orzeczeń, głównie NSA.</p>
+    <div class="toolbar">
+      ${seg("court", [["all", "Wszystkie"], ["NSA", "NSA"], ["WSA", "WSA"]], L.court)}
+      <span class="count">${items.length} ${plural(items.length, "teza", "tezy", "tez")}</span>
+    </div>
+    ${listWithMore(items, L.shown, "more")}`;
+  view.querySelectorAll("[data-seg] button").forEach((b) =>
+    b.addEventListener("click", () => { L.court = b.dataset.v; L.shown = PAGE; viewTheses(); }));
+  view.querySelector("#more")?.addEventListener("click", () => { L.shown += PAGE; viewTheses(); });
 }
 
 function viewCatalogs(params) {
@@ -345,11 +364,12 @@ function route() {
   const [path, query = ""] = location.hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   const params = new URLSearchParams(query);
-  const tab = { katalogi: "catalog", katalog: "catalog", szukaj: "search", zapisane: "saved", orzeczenie: "" }[parts[0]] ?? "latest";
+  const tab = { tezy: "theses", katalogi: "catalog", katalog: "catalog", szukaj: "search", zapisane: "saved", orzeczenie: "" }[parts[0]] ?? "latest";
   document.querySelectorAll("[data-tab]").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
 
   switch (parts[0]) {
     case undefined: viewLatest(); break;
+    case "tezy": viewTheses(); break;
     case "katalogi": viewCatalogs(params); break;
     case "katalog": viewGroup(parts[1], parts[2]); break;
     case "szukaj": viewSearch(params); break;
