@@ -213,6 +213,7 @@ def write_json(path: Path, obj) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--latest-pages", type=int, default=6, help="strony najnowszych (10/str.)")
+    ap.add_argument("--nsa-pages", type=int, default=6, help="strony najnowszych NSA (10/str.)")
     ap.add_argument("--thesis-pages", type=int, default=4, help="strony orzeczeń z tezą (10/str.)")
     ap.add_argument("--group-pages", type=int, default=2, help="strony na grupę tematyczną")
     ap.add_argument("--group-days", type=int, default=365, help="okno dat dla katalogów")
@@ -245,6 +246,17 @@ def main() -> int:
     merge(latest)
     latest_ids = [r["id"] for r in sorted(latest, key=lambda r: r["date"], reverse=True)]
     log(f"  {len(latest)} pozycji")
+
+    log("Najnowsze NSA…")
+    nsa = api.search(
+        args.nsa_pages,
+        sad="Naczelny Sąd Administracyjny",
+        odDaty=(today - timedelta(days=60)).isoformat(),
+        doDaty=today.isoformat(),
+    )
+    merge(nsa)
+    latest_ids += [r["id"] for r in nsa if r["id"] not in set(latest_ids)]
+    log(f"  {len(nsa)} pozycji")
 
     log("Orzeczenia z tezą…")
     theses = api.search(

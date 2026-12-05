@@ -129,6 +129,9 @@ select.select {
   border: 1px solid var(--line); background: var(--card); border-radius: 999px;
   padding: 7px 14px; font-size: 14px;
 }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 12px; }
+.seg { flex-wrap: wrap; border-radius: 20px; }
+.seg .sn { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; margin-left: 2px; }
 .searchbox { position: relative; flex: 1; min-width: 220px; }
 .searchbox input {
   width: 100%; border: 1px solid var(--line); background: var(--card);

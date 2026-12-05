@@ -11,8 +11,9 @@ const state = {
   byId: new Map(),
   symbolNames: new Map(),
   groupNames: new Map(),
-  latest: { court: "all", kind: "all", shown: PAGE },
-  theses: { court: "all", shown: PAGE },
+  latest: { kind: "all", shown: PAGE },
+  theses: { shown: PAGE },
+  f: loadFilter(),
   showEmpty: false,
 };
 
@@ -54,6 +55,73 @@ function toast(msg) {
 
 const isNSA = (r) => /^NSA/.test(r.court);
 
+// ---------- podział: NSA → izby, WSA → sądy ----------
+const CHAMBERS = [["F", "Izba Finansowa", "Finansowa"], ["G", "Izba Gospodarcza", "Gospodarcza"], ["O", "Izba Ogólnoadministracyjna", "Ogólnoadministracyjna"]];
+const chamberName = (c) => CHAMBERS.find((x) => x[0] === c)?.[1] || "";
+const chamberOf = (r) => (isNSA(r) ? (r.sig.match(/^[IVX]+\s+([FGO])/) || [])[1] || "" : "");
+
+function loadFilter() {
+  try { return { court: "all", izba: "all", wsa: "all", ...JSON.parse(localStorage.getItem("cbosa.filter") || "{}") }; }
+  catch { return { court: "all", izba: "all", wsa: "all" }; }
+}
+
+function applyFilter(items) {
+  const f = state.f;
+  if (f.court === "all") return items;
+  if (f.court === "NSA") return items.filter((r) => isNSA(r) && (f.izba === "all" || r._ch === f.izba));
+  return items.filter((r) => !isNSA(r) && (f.wsa === "all" || r.court === f.wsa));
+}
+
+function filterBar(base) {
+  const f = state.f;
+  const nsa = base.filter(isNSA);
+  const wsa = base.filter((r) => !isNSA(r));
+  const n = (k) => `<span class="sn">${k}</span>`;
+  let second = "";
+  if (f.court === "NSA") {
+    second = seg("izba", [["all", `Wszystkie izby ${n(nsa.length)}`],
+      ...CHAMBERS.map(([c, , short]) => [c, `${short} ${n(nsa.filter((r) => r._ch === c).length)}`])], f.izba);
+  } else if (f.court === "WSA") {
+    const courts = [...wsa.reduce((m, r) => m.set(r.court, (m.get(r.court) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+    if (f.wsa !== "all" && !courts.some(([c]) => c === f.wsa)) courts.push([f.wsa, 0]);
+    second = `<select class="select" data-f="wsa" aria-label="Sąd">
+      <option value="all">Wszystkie WSA (${wsa.length})</option>
+      ${courts.map(([c, k]) => `<option value="${esc(c)}" ${c === f.wsa ? "selected" : ""}>${esc(c)} (${k})</option>`).join("")}
+    </select>`;
+  }
+  return `<div class="filters">
+    ${seg("court", [["all", `Wszystkie ${n(base.length)}`], ["NSA", `NSA ${n(nsa.length)}`], ["WSA", `WSA ${n(wsa.length)}`]], f.court)}
+    ${second}
+  </div>`;
+}
+
+function bindFilter(rerender) {
+  const save = () => { localStorage.setItem("cbosa.filter", JSON.stringify(state.f)); rerender(); };
+  view.querySelectorAll('[data-seg="court"] button, [data-seg="izba"] button').forEach((b) =>
+    b.addEventListener("click", () => {
+      const key = b.parentElement.dataset.seg;
+      state.f[key] = b.dataset.v;
+      if (key === "court") { state.f.izba = "all"; state.f.wsa = "all"; }
+      save();
+    }));
+  view.querySelector('[data-f="wsa"]')?.addEventListener("change", (e) => { state.f.wsa = e.target.value; save(); });
+}
+
+function filterLabel() {
+  const f = state.f;
+  if (f.court === "NSA") return f.izba === "all" ? "NSA" : `NSA – ${chamberName(f.izba)}`;
+  if (f.court === "WSA") return f.wsa === "all" ? "WSA" : f.wsa;
+  return "";
+}
+
+function countBySymbol(items) {
+  const m = new Map();
+  for (const r of items) {
+    for (const code of new Set([...r.symbols, ...r.symbols.map((s) => s.slice(0, 3))])) m.set(code, (m.get(code) || 0) + 1);
+  }
+  return m;
+}
+
 // ---------- saved (localStorage) ----------
 const saved = {
   all() {
@@ -91,6 +159,7 @@ async function loadData() {
     for (const s of g.subs) state.symbolNames.set(s.code, s.name);
   }
   for (const r of rulings) {
+    r._ch = chamberOf(r);
     r._text = fold([r.sig, r.court, r.kind, r.organ, r.outcome, r.th, ...(r.kw || []),
       ...r.symbols.map((s) => `${s} ${state.symbolNames.get(s) || ""}`)].join(" "));
   }
@@ -110,7 +179,7 @@ function card(r) {
     <a class="card" href="#/orzeczenie/${r.id}">
       <div class="meta">
         <span class="kind k-${esc(r.kind)}">${esc(r.kind)}</span>
-        <span>${esc(r.court)}</span><span>·</span><span>${fmtDate(r.date)}</span>
+        <span>${esc(r.court)}${r._ch ? ` · ${chamberName(r._ch)}` : ""}</span><span>·</span><span>${fmtDate(r.date)}</span>
         ${r.final ? '<span class="final">· prawomocne</span>' : ""}
       </div>
       <div class="sig">${esc(r.sig)}</div>
@@ -139,61 +208,57 @@ function seg(name, options, value) {
 // ---------- views ----------
 function viewLatest() {
   const L = state.latest;
-  const latestIds = new Set(state.meta.latest);
-  let items = state.rulings.filter((r) => latestIds.has(r.id));
-  if (items.length < 20) items = state.rulings.slice(0, 200);
+  let items = [...state.rulings];
   items.sort((a, b) => b.date.localeCompare(a.date) || a.sig.localeCompare(b.sig));
-  if (L.court !== "all") items = items.filter((r) => (L.court === "NSA") === isNSA(r));
+  const base = items;
+  items = applyFilter(items);
   if (L.kind !== "all") items = items.filter((r) => r.kind === L.kind);
 
   view.innerHTML = `
     <h1 class="title">Najnowsze orzeczenia</h1>
-    <p class="lead">Ostatnio opublikowane w CBOSA orzeczenia Naczelnego i wojewódzkich sądów administracyjnych.</p>
+    <p class="lead">Orzeczenia Naczelnego i wojewódzkich sądów administracyjnych od najnowszych. Podział: NSA według izb, WSA według sądów.</p>
+    ${filterBar(base)}
     <div class="toolbar">
-      ${seg("court", [["all", "Wszystkie"], ["NSA", "NSA"], ["WSA", "WSA"]], L.court)}
       ${seg("kind", [["all", "Każdy rodzaj"], ["Wyrok", "Wyroki"], ["Postanowienie", "Postanowienia"], ["Uchwała", "Uchwały"]], L.kind)}
       <span class="count">${items.length} ${plural(items.length, "orzeczenie", "orzeczenia", "orzeczeń")}</span>
     </div>
     ${listWithMore(items, L.shown, "more")}`;
 
-  view.querySelectorAll("[data-seg] button").forEach((b) =>
-    b.addEventListener("click", () => {
-      L[b.parentElement.dataset.seg] = b.dataset.v;
-      L.shown = PAGE;
-      viewLatest();
-    }));
+  bindFilter(() => { L.shown = PAGE; viewLatest(); });
+  view.querySelectorAll('[data-seg="kind"] button').forEach((b) =>
+    b.addEventListener("click", () => { L.kind = b.dataset.v; L.shown = PAGE; viewLatest(); }));
   view.querySelector("#more")?.addEventListener("click", () => { L.shown += PAGE; viewLatest(); });
 }
 
 function viewTheses() {
   const L = state.theses;
-  let items = state.rulings.filter((r) => r.th);
-  if (L.court !== "all") items = items.filter((r) => (L.court === "NSA") === isNSA(r));
+  const base = state.rulings.filter((r) => r.th);
+  const items = applyFilter(base);
   view.innerHTML = `
     <h1 class="title">Tezy</h1>
     <p class="lead">Najnowsze orzeczenia z tezą – sentencja prawna sformułowana przez sąd. Tezę ma tylko część orzeczeń, głównie NSA.</p>
+    ${filterBar(base)}
     <div class="toolbar">
-      ${seg("court", [["all", "Wszystkie"], ["NSA", "NSA"], ["WSA", "WSA"]], L.court)}
-      <span class="count">${items.length} ${plural(items.length, "teza", "tezy", "tez")}</span>
+      <span class="count" style="margin-left:0">${items.length} ${plural(items.length, "teza", "tezy", "tez")}${filterLabel() ? ` · ${esc(filterLabel())}` : ""}</span>
     </div>
     ${listWithMore(items, L.shown, "more")}`;
-  view.querySelectorAll("[data-seg] button").forEach((b) =>
-    b.addEventListener("click", () => { L.court = b.dataset.v; L.shown = PAGE; viewTheses(); }));
+  bindFilter(() => { L.shown = PAGE; viewTheses(); });
   view.querySelector("#more")?.addEventListener("click", () => { L.shown += PAGE; viewTheses(); });
 }
 
 function viewCatalogs(params) {
   const q = params.get("q") || "";
+  const counts = countBySymbol(applyFilter(state.rulings));
   const render = () => {
     const f = fold(view.querySelector("#gq")?.value ?? q);
     const groups = state.catalog.filter((g) =>
       !f || fold(`${g.code} ${g.name} ${g.subs.map((s) => `${s.code} ${s.name}`).join(" ")}`).includes(f));
     view.querySelector("#groups").innerHTML = groups.length
       ? groups.map((g) => `
-        <a class="group ${g.count ? "" : "empty-g"}" href="#/katalog/${g.code}">
+        <a class="group ${counts.get(g.code) ? "" : "empty-g"}" href="#/katalog/${g.code}">
           <span class="code">${g.code}</span>
           <span class="name">${esc(g.name)}</span>
-          <span class="n">${g.count}</span>
+          <span class="n">${counts.get(g.code) || 0}</span>
         </a>`).join("")
       : '<div class="empty">Brak katalogów pasujących do wyszukiwania.</div>';
   };
@@ -201,21 +266,26 @@ function viewCatalogs(params) {
   view.innerHTML = `
     <h1 class="title">Katalogi tematyczne</h1>
     <p class="lead">${state.catalog.length} katalogów według symboli spraw CBOSA, ${total} podkatalogów. Liczby: orzeczenia w archiwum aplikacji (ostatnie ${state.meta.groupDays} dni).</p>
+    ${filterBar(state.rulings)}
     <div class="toolbar">
       <label class="searchbox">${icon.search}<input id="gq" type="search" placeholder="Filtruj katalogi, np. podatki, budowlane, 6042" value="${esc(q)}" aria-label="Filtruj katalogi"></label>
     </div>
     <div class="groups" id="groups"></div>`;
   render();
   view.querySelector("#gq").addEventListener("input", render);
+  bindFilter(() => viewCatalogs(new URLSearchParams({ q: view.querySelector("#gq").value })));
 }
 
 function viewGroup(code, sub) {
   const g = state.catalog.find((x) => x.code === code);
   if (!g) return viewNotFound();
   const subObj = sub ? g.subs.find((s) => s.code === sub) : null;
-  let items = state.rulings.filter((r) => r.symbols.some((s) => s.startsWith(code)));
-  if (sub) items = items.filter((r) => r.symbols.includes(sub));
-  const subs = state.showEmpty ? g.subs : g.subs.filter((s) => s.count || s.code === sub);
+  const inGroup = state.rulings.filter((r) => r.symbols.some((s) => s.startsWith(code)));
+  const filtered = applyFilter(inGroup);
+  const counts = countBySymbol(filtered);
+  const cnt = (c) => counts.get(c) || 0;
+  let items = sub ? filtered.filter((r) => r.symbols.includes(sub)) : filtered;
+  const subs = state.showEmpty ? g.subs : g.subs.filter((s) => cnt(s.code) || s.code === sub);
   const hidden = g.subs.length - subs.length;
   let shown = PAGE;
 
@@ -224,12 +294,13 @@ function viewGroup(code, sub) {
     <h1 class="title">${esc(subObj ? subObj.name : g.name)}</h1>
     <p class="lead">${subObj ? `Symbol ${sub} · katalog ${g.code}: ${esc(g.name)}` : `Symbol ${g.code}`}</p>
 
-    <h2 class="section">Podkatalogi</h2>
+    ${filterBar(sub ? inGroup.filter((r) => r.symbols.includes(sub)) : inGroup)}
+    <h2 class="section">Podkatalogi${filterLabel() ? ` – ${esc(filterLabel())}` : ""}</h2>
     <div class="subs">
-      <a class="sub ${sub ? "" : "active"}" href="#/katalog/${g.code}"><span class="scode">${g.code}</span><span>Wszystkie w katalogu</span><span class="n">${g.count}</span></a>
+      <a class="sub ${sub ? "" : "active"}" href="#/katalog/${g.code}"><span class="scode">${g.code}</span><span>Wszystkie w katalogu</span><span class="n">${cnt(g.code)}</span></a>
       ${subs.map((s) => `
-        <a class="sub ${s.code === sub ? "active" : ""} ${s.count ? "" : "zero"}" href="#/katalog/${g.code}/${s.code}">
-          <span class="scode">${s.code}</span><span>${esc(s.name)}</span><span class="n">${s.count}</span>
+        <a class="sub ${s.code === sub ? "active" : ""} ${cnt(s.code) ? "" : "zero"}" href="#/katalog/${g.code}/${s.code}">
+          <span class="scode">${s.code}</span><span>${esc(s.name)}</span><span class="n">${cnt(s.code)}</span>
         </a>`).join("")}
     </div>
     ${hidden || state.showEmpty ? `<button class="toggle-empty" id="te">${state.showEmpty ? "Ukryj puste podkatalogi" : `Pokaż puste podkatalogi (${hidden})`}</button>` : ""}
@@ -244,6 +315,7 @@ function viewGroup(code, sub) {
   };
   draw();
   view.querySelector("#te")?.addEventListener("click", () => { state.showEmpty = !state.showEmpty; viewGroup(code, sub); });
+  bindFilter(() => viewGroup(code, sub));
 }
 
 function viewSearch(params) {
@@ -264,9 +336,11 @@ function viewSearch(params) {
     const out = view.querySelector("#results");
     history.replaceState(null, "", `#/szukaj${input.value ? `?q=${encodeURIComponent(input.value)}` : ""}`);
     if (!words.length) { out.innerHTML = ""; return; }
-    const items = state.rulings.filter((r) => words.every((w) => r._text.includes(w)));
-    out.innerHTML = `<div class="toolbar"><span class="count" style="margin-left:0">${items.length} ${plural(items.length, "wynik", "wyniki", "wyników")}</span></div>${listWithMore(items, shown, "more")}`;
+    const all = state.rulings.filter((r) => words.every((w) => r._text.includes(w)));
+    const items = applyFilter(all);
+    out.innerHTML = `${filterBar(all)}<div class="toolbar"><span class="count" style="margin-left:0">${items.length} ${plural(items.length, "wynik", "wyniki", "wyników")}</span></div>${listWithMore(items, shown, "more")}`;
     out.querySelector("#more")?.addEventListener("click", () => { shown += PAGE; run(); });
+    bindFilter(() => { shown = PAGE; run(); });
   };
   let t;
   input.addEventListener("input", () => { clearTimeout(t); shown = PAGE; t = setTimeout(run, 150); });
@@ -312,7 +386,7 @@ async function viewDoc(id) {
   view.innerHTML = `
     <div class="crumbs"><a href="javascript:history.back()">← Wróć</a></div>
     <section class="doc-head">
-      <div class="meta"><span class="kind k-${esc(r.kind)}">${esc(r.kind)}</span><span>${esc(r.court)}</span><span>${fmtDate(r.date)}</span></div>
+      <div class="meta"><span class="kind k-${esc(r.kind)}">${esc(r.kind)}</span><span>${esc(r.court)}</span>${chamberOf(r) ? `<span>${chamberName(chamberOf(r))}</span>` : ""}<span>${fmtDate(r.date)}</span></div>
       <div class="sig">${esc(r.sig)}</div>
       <div class="tags" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
         ${symbols.map(symbolChip).join("")}
