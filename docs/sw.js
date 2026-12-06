@@ -1,5 +1,6 @@
+// Copyright (c) 2026 Gruda-Piotr. Wszelkie prawa zastrzeżone. Licencja testowa – zob. LICENSE.
 // Service worker: powłoka aplikacji z pamięci podręcznej, dane – najpierw sieć.
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL = `cbosa-shell-${VERSION}`;
 const DATA = "cbosa-data";
 const DOCS = "cbosa-docs";

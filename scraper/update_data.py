@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Gruda-Piotr. Wszelkie prawa zastrzeżone. Licencja testowa – zob. LICENSE.
 """Pobiera dane z CBOSA i zapisuje je jako statyczne pliki JSON dla PWA.
 
 Uruchamiany codziennie przez GitHub Actions (.github/workflows/update-data.yml).

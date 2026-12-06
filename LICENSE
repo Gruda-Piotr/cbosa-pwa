@@ -1,0 +1,89 @@
+LICENCJA TESTOWA – WSZELKIE PRAWA ZASTRZEŻONE
+CBOSA PWA
+
+Copyright (c) 2026 Gruda-Piotr (https://github.com/Gruda-Piotr). Wszelkie prawa zastrzeżone.
+
+1. Przedmiot licencji
+   „Oprogramowanie” oznacza kod źródłowy, kod wynikowy, projekt graficzny, ikony, dokumentację
+   i pozostałe pliki tego repozytorium (w tym aplikację PWA, skrypty pobierające dane i pośrednika
+   Cloudflare Worker), z wyłączeniem materiałów wskazanych w pkt 4.
+
+   Udostępnienie kodu do wglądu nie oznacza udzielenia licencji open source.
+
+2. Co wolno (licencja testowa)
+   Licencjodawca udziela nieodpłatnej, niewyłącznej, niezbywalnej i odwołalnej licencji na:
+   a) korzystanie z aplikacji pod adresem opublikowanym przez Licencjodawcę,
+   b) przeglądanie kodu źródłowego,
+   c) uruchamianie Oprogramowania na własnym urządzeniu wyłącznie w celu jego testowania i oceny,
+   d) wprowadzanie zmian wyłącznie na własny użytek testowy, bez ich udostępniania innym,
+   e) zgłaszanie błędów i propozycji zmian Licencjodawcy.
+
+3. Czego nie wolno bez pisemnej zgody Licencjodawcy
+   a) rozpowszechniać Oprogramowania ani jego części, w tym publikować kopii, udostępniać plików,
+      umieszczać ich w innych repozytoriach lub serwisach, z wyjątkiem funkcji serwisu GitHub
+      wymaganych jego regulaminem,
+   b) rozpowszechniać zmienionych wersji ani utworów zależnych,
+   c) korzystać z Oprogramowania w celach komercyjnych, w tym sprzedawać je, udzielać do niego
+      licencji, oferować je jako usługę (SaaS, hosting, wdrożenia dla klientów), włączać do produktów
+      lub usług odpłatnych albo wykorzystywać w działalności zarobkowej,
+   d) usuwać lub zmieniać informacji o prawach autorskich i tej licencji,
+   e) podawać się za autora Oprogramowania albo sugerować związek z Licencjodawcą.
+
+4. Materiały wyłączone
+   a) Orzeczenia i ich treść pochodzące z Centralnej Bazy Orzeczeń Sądów Administracyjnych
+      (orzeczenia.nsa.gov.pl) nie są objęte tą licencją. Na podstawie art. 4 ustawy o prawie
+      autorskim i prawach pokrewnych urzędowe dokumenty nie są przedmiotem prawa autorskiego.
+      Korzystanie z nich podlega zasadom CBOSA.
+   b) Biblioteki i narzędzia osób trzecich podlegają własnym licencjom.
+
+5. Brak gwarancji
+   Oprogramowanie jest udostępniane „w stanie, w jakim jest”, bez jakichkolwiek gwarancji.
+   Aplikacja jest nieoficjalna i nie jest związana z Naczelnym Sądem Administracyjnym.
+   Treść orzeczeń może być niepełna lub nieaktualna – wiążąca jest treść w CBOSA. Aplikacja nie
+   stanowi porady prawnej.
+
+6. Odpowiedzialność
+   W najszerszym zakresie dopuszczalnym przez prawo Licencjodawca nie odpowiada za szkody
+   wynikłe z korzystania z Oprogramowania lub niemożności korzystania z niego.
+
+7. Wygaśnięcie
+   Licencja wygasa automatycznie w razie naruszenia jej warunków. Licencjodawca może ją także
+   odwołać w każdej chwili. Po wygaśnięciu należy usunąć wszystkie posiadane kopie Oprogramowania.
+
+8. Inne zastosowania
+   Zgody na rozpowszechnianie lub komercyjne wykorzystanie można uzyskać, kontaktując się z
+   Licencjodawcą przez https://github.com/Gruda-Piotr.
+
+9. Prawo właściwe
+   Licencja podlega prawu polskiemu. W sprawach nieuregulowanych stosuje się przepisy ustawy
+   z dnia 4 lutego 1994 r. o prawie autorskim i prawach pokrewnych oraz Kodeksu cywilnego.
+   Wersja polska jest wiążąca. Tłumaczenie angielskie ma charakter pomocniczy.
+
+----------------------------------------------------------------------------------------------
+
+EVALUATION LICENSE – ALL RIGHTS RESERVED (English translation, for information only)
+
+Copyright (c) 2026 Gruda-Piotr (https://github.com/Gruda-Piotr). All rights reserved.
+
+The source code is published for viewing only. This is not an open source license.
+
+You MAY: use the app at the address published by the Licensor; view the source code; run the
+Software on your own device solely to test and evaluate it; make changes for your own testing
+without sharing them; report bugs and suggestions to the Licensor.
+
+You MAY NOT, without the Licensor's written permission: redistribute the Software or any part of
+it (except as required by GitHub's Terms of Service); distribute modified versions or derivative
+works; use the Software commercially (sell, sublicense, offer as a service, include in paid
+products or services, or use it for any revenue-generating activity); remove copyright or
+license notices; claim authorship or imply affiliation with the Licensor.
+
+Court rulings from the Central Database of Administrative Court Rulings (CBOSA) are excluded:
+official documents are not protected by copyright under Polish law (art. 4 of the Copyright Act).
+Third-party libraries and tools are subject to their own licenses.
+
+The Software is provided "as is", without warranty of any kind. It is unofficial, not affiliated
+with the Supreme Administrative Court of Poland, and is not legal advice. To the fullest extent
+permitted by law, the Licensor is not liable for any damages arising from its use.
+
+The license terminates automatically upon breach and may be revoked at any time; you must then
+delete all copies. Governed by Polish law; the Polish version prevails.

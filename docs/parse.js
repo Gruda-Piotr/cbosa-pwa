@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Gruda-Piotr. Wszelkie prawa zastrzeżone. Licencja testowa – zob. LICENSE.
 // Parsowanie stron CBOSA w przeglądarce (te same reguły co scraper/update_data.py).
 
 const TITLE_RE = /^(.+?)\s+-\s+(Wyrok|Postanowienie|Uchwała|Zarządzenie)\s+(.+?)\s+z\s+(\d{4}-\d{2}-\d{2})$/;

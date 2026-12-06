@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Gruda-Piotr. Wszelkie prawa zastrzeżone. Licencja testowa – zob. LICENSE.
 """Generuje ikony PNG aplikacji (bez zależności) – ten sam rysunek co docs/icons/icon.svg."""
 
 import struct

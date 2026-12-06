@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Gruda-Piotr. Wszelkie prawa zastrzeżone. Licencja testowa – zob. LICENSE.
 // CBOSA PWA – statyczne dane z data/*.json (aktualizowane przez GitHub Actions)
 // oraz wyszukiwanie w całym CBOSA przez pośrednika (Cloudflare Worker).
 import { parseList, parseDoc } from "./parse.js";

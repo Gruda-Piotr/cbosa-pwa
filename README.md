@@ -1,5 +1,9 @@
 # CBOSA – PWA z orzeczeniami sądów administracyjnych
 
+> **Licencja: wszelkie prawa zastrzeżone.** Kod jest udostępniony do wglądu i testowania.
+> Rozpowszechnianie i wykorzystanie komercyjne są zabronione bez pisemnej zgody autora.
+> Szczegóły w pliku [LICENSE](LICENSE).
+
 Prosta aplikacja (PWA) do przeglądania orzeczeń z [Centralnej Bazy Orzeczeń Sądów Administracyjnych](https://orzeczenia.nsa.gov.pl/cbo/query):
 
 - **Najnowsze** – ostatnio opublikowane orzeczenia NSA i WSA, filtry: sąd i rodzaj orzeczenia,
@@ -57,8 +61,9 @@ Opcje skryptu: `--latest-pages`, `--group-pages`, `--group-days`, `--details`, `
 
 ## Uwagi
 
-Aplikacja jest nieoficjalna – wiążąca jest treść orzeczenia w CBOSA. Skrypt odpytuje CBOSA z opóźnieniem
-między żądaniami (domyślnie 0,6 s), dwa razy dziennie.
+Aplikacja jest nieoficjalna, niezwiązana z Naczelnym Sądem Administracyjnym i nie stanowi porady prawnej.
+Wiążąca jest treść orzeczenia w CBOSA. Skrypt odpytuje CBOSA z opóźnieniem między żądaniami
+(domyślnie 0,6 s), dwa razy dziennie.
 
 ## Wyszukiwarka całego CBOSA (pośrednik Cloudflare Worker)
 
@@ -78,3 +83,19 @@ orzeczeń CBOSA, tylko dla domeny z `ALLOWED_ORIGINS` w [worker/wrangler.toml](w
    albo wklej go w aplikacji: **Szukaj → Całe CBOSA → Adres pośrednika**.
 
 Test lokalny: `npx wrangler dev --port 8787` i w aplikacji adres `http://127.0.0.1:8787`.
+
+## Licencja
+
+Copyright (c) 2026 [Gruda-Piotr](https://github.com/Gruda-Piotr). **Wszelkie prawa zastrzeżone.**
+To nie jest projekt open source. Pełna treść: [LICENSE](LICENSE).
+
+| Wolno | Nie wolno (bez pisemnej zgody) |
+|---|---|
+| korzystać z opublikowanej aplikacji | rozpowszechniać kodu ani jego części |
+| przeglądać kod źródłowy | publikować zmienionych wersji |
+| uruchamiać projekt lokalnie w celu testowania | wykorzystywać komercyjnie (sprzedaż, usługa, wdrożenia dla klientów) |
+| zmieniać kod na własny użytek testowy | usuwać informacji o autorze i licencji |
+| zgłaszać błędy i propozycje | |
+
+Orzeczenia z CBOSA nie są objęte licencją. Jako dokumenty urzędowe nie podlegają prawu autorskiemu
+(art. 4 ustawy o prawie autorskim). Zgoda na inne zastosowania: kontakt przez https://github.com/Gruda-Piotr.

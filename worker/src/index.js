@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Gruda-Piotr. Wszelkie prawa zastrzeżone. Licencja testowa – zob. LICENSE.
 // Cloudflare Worker: wąski pośrednik do CBOSA (orzeczenia.nsa.gov.pl).
 // Przepuszcza wyłącznie wyszukiwanie, stronę orzeczenia i słowniki CBOSA
 // oraz dodaje nagłówki CORS, żeby PWA z GitHub Pages mogła czytać wyniki.
