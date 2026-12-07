@@ -25,8 +25,7 @@ jobs:
             note "$url" "$out"
           done
           for ip in 194.181.28.1 195.117.224.237; do
-            out=$(curl -sS -o /dev/null --max-time 20 -A "Mozilla/5.0" --resolve orzeczenia.nsa.gov.pl:443:$ip -w "HTTP %{http_code}, %{time_total}s" https://orzeczenia.nsa.gov.pl/cbo/query 2>&1 | tr '
-' ' ')
+            out=$(curl -sS -o /dev/null --max-time 20 -A "Mozilla/5.0" --resolve orzeczenia.nsa.gov.pl:443:$ip -w "HTTP %{http_code}, %{time_total}s" https://orzeczenia.nsa.gov.pl/cbo/query 2>&1 | tr '\n' ' ')
             note "CBOSA przez $ip" "$out"
           done
           note "Kraj IP runnera" "$(curl -s --max-time 10 https://ipinfo.io/country || echo ?)"
