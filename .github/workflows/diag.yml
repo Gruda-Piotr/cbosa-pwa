@@ -1,0 +1,28 @@
+name: Diagnostyka CBOSA
+
+# Tymczasowy: sprawdza, czy serwery GitHuba łączą się z CBOSA.
+# Wyniki zapisuje jako adnotacje (widoczne publicznie w podsumowaniu przebiegu).
+on:
+  push:
+    paths: [".github/workflows/diag.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test połączenia
+        run: |
+          note() { echo "::notice title=$1::$2"; }
+          note "IP runnera" "$(curl -s --max-time 10 https://api.ipify.org || echo nieznany)"
+          note "DNS" "$(getent ahosts orzeczenia.nsa.gov.pl | awk '{print $1}' | sort -u | tr '\n' ' ')"
+          for url in https://orzeczenia.nsa.gov.pl/cbo/query http://orzeczenia.nsa.gov.pl/cbo/query https://www.nsa.gov.pl/ https://www.gov.pl/; do
+            out=$(curl -4 -sS -o /dev/null --max-time 20 -A "Mozilla/5.0" -w "HTTP %{http_code}, %{time_total}s, IP %{remote_ip}" "$url" 2>&1 | tr '\n' ' ')
+            note "$url" "$out"
+          done
+          body=$(curl -4 -s --max-time 20 -A "Mozilla/5.0" https://orzeczenia.nsa.gov.pl/cbo/query | head -c 300 | tr '\n\r' '  ')
+          note "Treść odpowiedzi" "${body:-pusta}"
