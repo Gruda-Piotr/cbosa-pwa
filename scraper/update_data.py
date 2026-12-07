@@ -64,7 +64,8 @@ class Cbosa:
                 r.raise_for_status()
                 return r
             except httpx.HTTPError as exc:
-                log(f"  ! GET {url} ({exc}), próba {attempt + 1}")
+                status = getattr(getattr(exc, "response", None), "status_code", "-")
+                log(f"  ! GET {url} – {type(exc).__name__}: {exc} (HTTP {status}), próba {attempt + 1}")
                 time.sleep(3 * (attempt + 1))
         raise RuntimeError(f"Nie udało się pobrać {url}")
 
