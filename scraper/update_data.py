@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -47,9 +48,19 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
+# pole formularza CBOSA → parametr pośrednika (worker/src/index.js)
+VIA_PARAMS = {
+    "wszystkieSlowa": "q", "symbole": "sym", "sad": "court", "rodzaj": "kind",
+    "odDaty": "from", "doDaty": "to", "hasla": "kw", "sygnatura": "sig",
+}
+VIA_FLAGS = {"takTezy": ("thesis", "t"), "takPrawomocne": ("final", "t")}
+
+
 class Cbosa:
-    def __init__(self, delay: float) -> None:
+    def __init__(self, delay: float, via: str = "") -> None:
         self.delay = delay
+        # via = adres pośrednika Cloudflare; CBOSA blokuje serwery GitHuba (USA)
+        self.via = via.rstrip("/")
         self.client = httpx.Client(
             follow_redirects=True,
             timeout=60,
@@ -69,12 +80,14 @@ class Cbosa:
                 time.sleep(3 * (attempt + 1))
         raise RuntimeError(f"Nie udało się pobrać {url}")
 
+    def _dict_html(self, name: str) -> str:
+        if self.via:
+            return self._get(f"{self.via}/dict", params={"sl": name}).text
+        return self._get(BASE + "/cbo/servlet/slownik", params={"sl": name, "naz": "*", "sad": "dowolny"}).text
+
     def symbols(self) -> list[dict]:
-        r = self._get(
-            BASE + "/cbo/servlet/slownik",
-            params={"sl": "symbole", "naz": "*", "sad": "dowolny"},
-        )
-        soup = BeautifulSoup(r.text, "html.parser")
+        r = self._dict_html("symbole")
+        soup = BeautifulSoup(r, "html.parser")
         groups: list[dict] = []
         for tr in soup.find_all("tr"):
             tds = tr.find_all("td")
@@ -89,11 +102,19 @@ class Cbosa:
         return [g for g in groups if g["name"]]
 
     def dictionary(self, name: str) -> list[str]:
-        r = self._get(BASE + "/cbo/servlet/slownik", params={"sl": name, "naz": "*", "sad": "dowolny"})
-        return sorted({m.strip() for m in re.findall(r"a\(\"([^\"]+)\"\)", r.text) if m.strip() and not m.startswith("...")}, key=str.lower)
+        r = self._dict_html(name)
+        return sorted({m.strip() for m in re.findall(r"a\(\"([^\"]+)\"\)", r) if m.strip() and not m.startswith("...")}, key=str.lower)
 
     def search(self, pages: int, **fields: str) -> list[dict]:
         """Wysyła formularz wyszukiwania i czyta `pages` pierwszych stron wyników."""
+        if self.via:
+            params = {VIA_PARAMS[k]: v for k, v in fields.items() if k in VIA_PARAMS and v}
+            params.update(dict(VIA_FLAGS[k] for k, v in fields.items() if k in VIA_FLAGS and v))
+            first = self._get(f"{self.via}/search", params=params).text
+            items = parse_list(first)
+            for p in range(2, min(pages, parse_total_pages(first)) + 1):
+                items += parse_list(self._get(f"{self.via}/search", params={**params, "page": p}).text)
+            return items
         self._get(BASE + "/cbo/query")  # sesja
         data = {
             "wszystkieSlowa": "", "wystepowanie": "gdziekolwiek", "sygnatura": "",
@@ -113,7 +134,8 @@ class Cbosa:
         return items
 
     def document(self, doc_id: str) -> dict:
-        return parse_document(self._get(f"{BASE}/doc/{doc_id}").text)
+        url = f"{self.via}/doc/{doc_id}" if self.via else f"{BASE}/doc/{doc_id}"
+        return parse_document(self._get(url).text)
 
 
 def parse_total_pages(html: str) -> int:
@@ -226,9 +248,13 @@ def main() -> int:
     ap.add_argument("--details", type=int, default=200, help="maks. nowych szczegółów na przebieg")
     ap.add_argument("--groups", default="", help="tylko te grupy, np. 604,611 (test)")
     ap.add_argument("--delay", type=float, default=0.6)
+    ap.add_argument("--via", default=os.environ.get("CBOSA_VIA", ""),
+                    help="adres pośrednika Cloudflare (domyślnie zmienna CBOSA_VIA)")
     args = ap.parse_args()
 
-    api = Cbosa(args.delay)
+    api = Cbosa(args.delay, args.via)
+    if args.via:
+        log(f"Połączenie z CBOSA przez pośrednika: {args.via}")
     today = date.today()
 
     log("Słownik symboli…")

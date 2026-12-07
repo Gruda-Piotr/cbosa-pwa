@@ -7,6 +7,7 @@
 // Endpointy (zwracają HTML z CBOSA; aplikacja parsuje go u siebie):
 //   GET /search?<filtry>&page=N   – wyniki wyszukiwania (10 na stronę)
 //   GET /doc/:id                  – strona orzeczenia
+//   GET /dict?sl=symbole|hasla|rodzaj_organu – słowniki CBOSA
 //   GET /health
 
 const BASE = "https://orzeczenia.nsa.gov.pl";
@@ -54,6 +55,11 @@ export default {
     try {
       if (path === "/health") return text("ok", 200, cors);
       if (path === "/search") return await search(url, cors, ctx);
+      if (path === "/dict") {
+        const sl = url.searchParams.get("sl");
+        if (!["symbole", "hasla", "rodzaj_organu"].includes(sl)) fail("Nieznany słownik");
+        return await cachedGet(`${BASE}/cbo/servlet/slownik?sl=${sl}&naz=*&sad=dowolny`, cors, ctx, 86400);
+      }
       const m = path.match(/^\/doc\/([^/]+)$/);
       if (m) return await cachedGet(`${BASE}/doc/${checkId(m[1])}`, cors, ctx, 86400);
       return text("Nie znaleziono", 404, cors);
